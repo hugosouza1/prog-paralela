@@ -29,7 +29,6 @@ int main(int argc, char *argv[]) {
 
     for (long long i = 0; i < total; ++i) posicoes[i] = i;
 
-    // Fisher-Yates parcial: só n passos, pois só precisamos das n primeiras posições
     for (long long i = 0; i < n; ++i) {
         long long restante = total - i;
         long long j = i + rand() % restante;
