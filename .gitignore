@@ -6,4 +6,10 @@ programa
 *.out
 teste
 sequencial
-paralelo
+paralelogerador
+hibrido
+seq_prof
+*.csv
+instancias/
+graficos/
+.vscode/
