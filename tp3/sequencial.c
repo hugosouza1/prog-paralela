@@ -74,17 +74,15 @@ void calculaAceleracoes(int N, Particula *corpos){
 
         for (int j = 0; j < N; ++j){
             if (i == j) continue;
-            // tabares
-            // vetor_unitario = {(dx / D) , (dy / D)}
-            // ax = (G * m) / (D * D) * (dx / D)
             double dx = corpos[j].posicao_x - xi;
             double dy = corpos[j].posicao_y - yi;
-            double dist2 = dx * dx + dy * dy + EPS2;
-            double invDist = 1.0 / sqrt(dist2);
-            double fator = G * corpos[j].massa * invDist * invDist * invDist;
+            double D = sqrt(dx * dx + dy * dy + EPS2);
+            
+            double vetor_unitario[2] = {(dx / D), (dy / D)};
+            double aceleracao = G * corpos[j].massa / (D*D);
 
-            ax_i += fator * dx;
-            ay_i += fator * dy;
+            ax_i += aceleracao * vetor_unitario[0];
+            ay_i += aceleracao * vetor_unitario[1];
         }
 
         corpos[i].aceleracao_x = ax_i;
