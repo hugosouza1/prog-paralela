@@ -150,19 +150,34 @@ int main(int argc, char *argv[]){
     double dt = 0.0;
     Particula *corpos = NULL;
 
-    int imprimir = !(argc > 2 && strcmp(argv[2], "no") == 0);
-
-    if (rank == 0){
-        if (argc < 2){
-            fprintf(stderr, "Uso: %s <arquivo_entrada> [no (desabilita saida)]\n", argv[0]);
-            MPI_Abort(MPI_COMM_WORLD, 1);
+    
+    if(argc < 3) {
+        if(rank == 0){
+            fprintf(stderr, "Uso: %s <arquivo_entrada> <threads> [no]\n", argv[0]);
         }
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    
+    int imprimir = !(argc > 3 && strcmp(argv[2], "no") == 0);
+    int openmpMaxThreads = atoi(argv[2]);
 
-        if (!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)){
+    if(openmpMaxThreads <= 0) {
+        if(rank == 0) {
+            fprintf(stderr, "Quantidade de threads invalida.\n");
+        }
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    omp_set_dynamic(0);
+    omp_set_num_threads(openmpMaxThreads);
+
+    if(rank == 0) {
+        if(!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)) {
             free(corpos);
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
     }
+
 
     MPI_Bcast(&N, 1, MPI_INT, 0, MPI_COMM_WORLD);
     MPI_Bcast(&N_STEPS, 1, MPI_INT, 0, MPI_COMM_WORLD);
