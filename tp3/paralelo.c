@@ -67,23 +67,24 @@ int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particul
 
 void calculaAceleracoes(int N, Particula *corpos, const Particao *trecho) {
     #pragma omp for schedule(static)
-    for (int i = trecho->inicio; i < trecho->fim; ++i) {
+    for (int i = trecho->inicio; i < trecho->fim; ++i){
         double ax_i = 0.0;
         double ay_i = 0.0;
         double xi = corpos[i].posicao_x;
         double yi = corpos[i].posicao_y;
 
-        for (int j = 0; j < N; ++j) {
+        for (int j = 0; j < N; ++j){
             if (i == j) continue;
 
             double dx = corpos[j].posicao_x - xi;
             double dy = corpos[j].posicao_y - yi;
             double D = sqrt(dx * dx + dy * dy + EPS2);
-            double invD = 1.0 / D;
-            double fator = G * corpos[j].massa * invD * invD * invD;
+            
+            double vetor_unitario[2] = {(dx / D), (dy / D)};
+            double aceleracao = G * corpos[j].massa / (D*D);
 
-            ax_i += fator * dx;
-            ay_i += fator * dy;
+            ax_i += aceleracao * vetor_unitario[0];
+            ay_i += aceleracao * vetor_unitario[1];
         }
 
         corpos[i].aceleracao_x = ax_i;
