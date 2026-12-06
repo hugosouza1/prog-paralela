@@ -8,52 +8,46 @@
 #define G 6.67430e-11
 #define EPS2 1e-9
 
-
-typedef struct{
+typedef struct {
     double massa;
-    
     double posicao_x;
     double posicao_y;
-
     double velocidade_x;
     double velocidade_y;
-
     double aceleracao_x;
     double aceleracao_y;
 } Particula;
 
-
-int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt,  Particula **corpos){
+int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particula **corpos) {
     FILE *arquivo = fopen(nome_arquivo, "r");
-    if (arquivo == NULL){
+    if (arquivo == NULL) {
         fprintf(stderr, "Erro ao abrir o arquivo: %s\n", nome_arquivo);
         return 0;
     }
 
-    if (fscanf(arquivo, "%d %d %lf", N, N_STEPS, dt) != 3){
+    if (fscanf(arquivo, "%d %d %lf", N, N_STEPS, dt) != 3) {
         fprintf(stderr, "Erro na leitura do cabecalho.\n");
         fclose(arquivo);
         return 0;
     }
 
-    if (*N <= 0 || *N_STEPS < 0 || *dt <= 0.0){
+    if (*N <= 0 || *N_STEPS < 0 || *dt <= 0.0) {
         fprintf(stderr, "Parametros invalidos na entrada.\n");
         fclose(arquivo);
         return 0;
     }
 
-
-    *corpos = (Particula *)malloc((*N) * sizeof(Particula));
-
-    if (!*corpos){
+    *corpos = (Particula *)malloc((size_t)(*N) * sizeof(Particula));
+    if (!*corpos) {
         perror("Erro ao alocar vetores de corpos");
         fclose(arquivo);
         return 0;
     }
 
-    for (int i = 0; i < *N; ++i){
+    for (int i = 0; i < *N; ++i) {
         Particula *p = &(*corpos)[i];
-        if (fscanf(arquivo, "%lf %lf %lf %lf %lf", &p->massa, &p->posicao_x, &p->posicao_y, &p->velocidade_x, &p->velocidade_y) != 5){
+        if (fscanf(arquivo, "%lf %lf %lf %lf %lf", &p->massa, &p->posicao_x, &p->posicao_y,
+                   &p->velocidade_x, &p->velocidade_y) != 5) {
             fprintf(stderr, "Erro ao ler dados do corpo %d.\n", i + 1);
             fclose(arquivo);
             return 0;
@@ -64,25 +58,23 @@ int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt,  Particu
     return 1;
 }
 
-// Calcula a aceleracao resultante (ax, ay) sobre cada corpo i devido a todos j != i
-void calculaAceleracoes(int N, Particula *corpos){
-    for (int i = 0; i < N; ++i){
+void calculaAceleracoes(int N, Particula *corpos) {
+    for (int i = 0; i < N; ++i) {
         double ax_i = 0.0;
         double ay_i = 0.0;
         double xi = corpos[i].posicao_x;
         double yi = corpos[i].posicao_y;
 
-        for (int j = 0; j < N; ++j){
+        for (int j = 0; j < N; ++j) {
             if (i == j) continue;
             double dx = corpos[j].posicao_x - xi;
             double dy = corpos[j].posicao_y - yi;
             double D = sqrt(dx * dx + dy * dy + EPS2);
-            
-            double vetor_unitario[2] = {(dx / D), (dy / D)};
-            double aceleracao = G * corpos[j].massa / (D*D);
+            double invD = 1.0 / D;
+            double fator = G * corpos[j].massa * invD * invD * invD;
 
-            ax_i += aceleracao * vetor_unitario[0];
-            ay_i += aceleracao * vetor_unitario[1];
+            ax_i += fator * dx;
+            ay_i += fator * dy;
         }
 
         corpos[i].aceleracao_x = ax_i;
@@ -90,10 +82,8 @@ void calculaAceleracoes(int N, Particula *corpos){
     }
 }
 
-// Atualiza velocidades e posicoes (Integracao de Euler Simpletico)
-void atualizaCorpos(int N, double dt, Particula *corpos){
-    for (int i = 0; i < N; ++i){
-        // v = v0 + a . t
+void atualizaCorpos(int N, double dt, Particula *corpos) {
+    for (int i = 0; i < N; ++i) {
         corpos[i].velocidade_x += corpos[i].aceleracao_x * dt;
         corpos[i].velocidade_y += corpos[i].aceleracao_y * dt;
         corpos[i].posicao_x    += corpos[i].velocidade_x * dt;
@@ -101,30 +91,30 @@ void atualizaCorpos(int N, double dt, Particula *corpos){
     }
 }
 
-void simula(int N, int N_STEPS, double dt, Particula *corpos){
-    for (int step = 0; step < N_STEPS; ++step){
+void simula(int N, int N_STEPS, double dt, Particula *corpos) {
+    for (int step = 0; step < N_STEPS; ++step) {
         calculaAceleracoes(N, corpos);
         atualizaCorpos(N, dt, corpos);
     }
 }
 
-void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos){
+void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos) {
     printf("%d\n%d\n%.10e\n", N, N_STEPS, dt);
-    for (int i = 0; i < N; ++i){
+    for (int i = 0; i < N; ++i) {
         printf("%.10e %.10e %.10e %.10e %.10e\n",
                corpos[i].massa, corpos[i].posicao_x, corpos[i].posicao_y,
                corpos[i].velocidade_x, corpos[i].velocidade_y);
     }
 }
 
-int main(int argc, char *argv[]){
+int main(int argc, char *argv[]) {
     struct timespec inicio_total, fim_total;
-    // struct timespec inicio_simulacao, fim_simulacao;
+    struct timespec inicio_simulacao, fim_simulacao;
 
     clock_gettime(CLOCK_MONOTONIC, &inicio_total);
 
-    if (argc < 2){
-        fprintf(stderr, "Uso: %s <arquivo_entrada> [no (desabilita saida)]\n", argv[0]);
+    if (argc < 2) {
+        fprintf(stderr, "Uso: %s <arquivo_entrada> [no]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -134,18 +124,16 @@ int main(int argc, char *argv[]){
     double dt;
     Particula *corpos = NULL;
 
-    if (!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)){
+    if (!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)) {
         free(corpos);
         return EXIT_FAILURE;
     }
 
-    // clock_gettime(CLOCK_MONOTONIC, &inicio_simulacao);
-
+    clock_gettime(CLOCK_MONOTONIC, &inicio_simulacao);
     simula(N, N_STEPS, dt, corpos);
+    clock_gettime(CLOCK_MONOTONIC, &fim_simulacao);
 
-    // clock_gettime(CLOCK_MONOTONIC, &fim_simulacao);
-
-    if (imprimir){
+    if (imprimir) {
         imprimeResultado(N, N_STEPS, dt, corpos);
     }
 
@@ -153,13 +141,12 @@ int main(int argc, char *argv[]){
 
     clock_gettime(CLOCK_MONOTONIC, &fim_total);
 
-    // double tempo_simulacao = (fim_simulacao.tv_sec - inicio_simulacao.tv_sec) +
-    //                          (fim_simulacao.tv_nsec - inicio_simulacao.tv_nsec) / 1e9;
+    double tempo_simulacao = (fim_simulacao.tv_sec - inicio_simulacao.tv_sec) +
+                             (fim_simulacao.tv_nsec - inicio_simulacao.tv_nsec) / 1e9;
     double tempo_total = (fim_total.tv_sec - inicio_total.tv_sec) +
                          (fim_total.tv_nsec - inicio_total.tv_nsec) / 1e9;
 
-    fprintf(stderr, "Tempo de execução: %.6f segundos\n", tempo_total);
-    // fprintf(stderr, "Tempo de simulacao: %.6f segundos\n", tempo_simulacao);
+    fprintf(stderr, "Tempo total: %.6f s | Tempo simulacao: %.6f s\n", tempo_total, tempo_simulacao);
 
     return EXIT_SUCCESS;
 }

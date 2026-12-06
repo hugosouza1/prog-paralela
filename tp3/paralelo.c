@@ -9,56 +9,52 @@
 #define G 6.67430e-11
 #define EPS2 1e-9
 
-typedef struct{
+typedef struct {
     double massa;
-
     double posicao_x;
     double posicao_y;
-
     double velocidade_x;
     double velocidade_y;
-
     double aceleracao_x;
     double aceleracao_y;
 } Particula;
 
-typedef struct{
+typedef struct {
     int inicio;
     int fim;
     int segmento;
 } Particao;
 
-int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particula **corpos){
+int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particula **corpos) {
     FILE *arquivo = fopen(nome_arquivo, "r");
-    if (arquivo == NULL){
+    if (arquivo == NULL) {
         fprintf(stderr, "Erro ao abrir o arquivo: %s\n", nome_arquivo);
         return 0;
     }
 
-    if (fscanf(arquivo, "%d %d %lf", N, N_STEPS, dt) != 3){
+    if (fscanf(arquivo, "%d %d %lf", N, N_STEPS, dt) != 3) {
         fprintf(stderr, "Erro na leitura do cabecalho.\n");
         fclose(arquivo);
         return 0;
     }
 
-    if (*N <= 0 || *N_STEPS < 0 || *dt <= 0.0){
+    if (*N <= 0 || *N_STEPS < 0 || *dt <= 0.0) {
         fprintf(stderr, "Parametros invalidos na entrada.\n");
         fclose(arquivo);
         return 0;
     }
 
     *corpos = (Particula *)malloc((size_t)(*N) * sizeof(Particula));
-
-    if (!*corpos){
+    if (!*corpos) {
         perror("Erro ao alocar vetores de corpos");
         fclose(arquivo);
         return 0;
     }
 
-    for (int i = 0; i < *N; ++i){
+    for (int i = 0; i < *N; ++i) {
         Particula *p = &(*corpos)[i];
         if (fscanf(arquivo, "%lf %lf %lf %lf %lf", &p->massa, &p->posicao_x, &p->posicao_y,
-                   &p->velocidade_x, &p->velocidade_y) != 5){
+                   &p->velocidade_x, &p->velocidade_y) != 5) {
             fprintf(stderr, "Erro ao ler dados do corpo %d.\n", i + 1);
             fclose(arquivo);
             return 0;
@@ -69,28 +65,25 @@ int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particul
     return 1;
 }
 
-
-void calculaAceleracoes(int N, Particula *corpos, const Particao *trecho){
-
+void calculaAceleracoes(int N, Particula *corpos, const Particao *trecho) {
     #pragma omp for schedule(static)
-    for (int i = trecho->inicio; i < trecho->fim; ++i){
+    for (int i = trecho->inicio; i < trecho->fim; ++i) {
         double ax_i = 0.0;
         double ay_i = 0.0;
         double xi = corpos[i].posicao_x;
         double yi = corpos[i].posicao_y;
 
-        for (int j = 0; j < N; ++j){
+        for (int j = 0; j < N; ++j) {
             if (i == j) continue;
 
             double dx = corpos[j].posicao_x - xi;
             double dy = corpos[j].posicao_y - yi;
             double D = sqrt(dx * dx + dy * dy + EPS2);
-            
-            double vetor_unitario[2] = {(dx / D), (dy / D)};
-            double aceleracao = G * corpos[j].massa / (D*D);
+            double invD = 1.0 / D;
+            double fator = G * corpos[j].massa * invD * invD * invD;
 
-            ax_i += aceleracao * vetor_unitario[0];
-            ay_i += aceleracao * vetor_unitario[1];
+            ax_i += fator * dx;
+            ay_i += fator * dy;
         }
 
         corpos[i].aceleracao_x = ax_i;
@@ -98,11 +91,9 @@ void calculaAceleracoes(int N, Particula *corpos, const Particao *trecho){
     }
 }
 
-
-void atualizaCorpos(double dt, Particula *corpos, const Particao *trecho){
-
+void atualizaCorpos(double dt, Particula *corpos, const Particao *trecho) {
     #pragma omp for schedule(static)
-    for (int i = trecho->inicio; i < trecho->fim; ++i){
+    for (int i = trecho->inicio; i < trecho->fim; ++i) {
         corpos[i].velocidade_x += corpos[i].aceleracao_x * dt;
         corpos[i].velocidade_y += corpos[i].aceleracao_y * dt;
         corpos[i].posicao_x    += corpos[i].velocidade_x * dt;
@@ -110,88 +101,91 @@ void atualizaCorpos(double dt, Particula *corpos, const Particao *trecho){
     }
 }
 
+void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *trecho,
+            int *counts, int *displs, MPI_Datatype tp, double *tempo_comm) {
+    double comm_acc = 0.0;
 
-void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *trecho, int *counts, int *displs, MPI_Datatype tp){
-    #pragma omp parallel // cria regiao paralela. serve pro omp for
+    #pragma omp parallel
     {
-        for (int step = 0; step < N_STEPS; ++step){ // passos de tempo
+        for (int step = 0; step < N_STEPS; ++step) {
             calculaAceleracoes(N, corpos, trecho);
             atualizaCorpos(dt, corpos, trecho);
 
             #pragma omp master
-            MPI_Allgatherv(MPI_IN_PLACE, 0, MPI_DATATYPE_NULL, corpos, counts, displs, tp, MPI_COMM_WORLD);
-            #pragma omp barrier   // master nao tem barreira implicita
+            {
+                double tc0 = MPI_Wtime();
+                MPI_Allgatherv(MPI_IN_PLACE, 0, MPI_DATATYPE_NULL, corpos, counts, displs, tp, MPI_COMM_WORLD);
+                comm_acc += MPI_Wtime() - tc0;
+            }
+            #pragma omp barrier
         }
     }
+
+    *tempo_comm = comm_acc;
 }
 
-void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos){
+void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos) {
     printf("%d\n%d\n%.10e\n", N, N_STEPS, dt);
-    for (int i = 0; i < N; ++i){
-        printf("%.10e %.10e %.10e %.10e %.10e\n", corpos[i].massa, corpos[i].posicao_x, corpos[i].posicao_y, corpos[i].velocidade_x, corpos[i].velocidade_y);
+    for (int i = 0; i < N; ++i) {
+        printf("%.10e %.10e %.10e %.10e %.10e\n",
+               corpos[i].massa, corpos[i].posicao_x, corpos[i].posicao_y,
+               corpos[i].velocidade_x, corpos[i].velocidade_y);
     }
 }
 
-int main(int argc, char *argv[]){
+int main(int argc, char *argv[]) {
     int provided;
     MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
     MPI_Barrier(MPI_COMM_WORLD);
-    double t0 = MPI_Wtime();
+    double t0_total = MPI_Wtime();
 
     int rank, size;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
-    if (provided < MPI_THREAD_FUNNELED){
+    if (provided < MPI_THREAD_FUNNELED) {
         if (rank == 0) fprintf(stderr, "MPI sem suporte a threads (FUNNELED).\n");
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
-    int N = 0, N_STEPS = 0;
-    double dt = 0.0;
-    Particula *corpos = NULL;
-
-    
-    if(argc < 3) {
-        if(rank == 0){
-            fprintf(stderr, "Uso: %s <arquivo_entrada> <threads> [no]\n", argv[0]);
-        }
+    if (argc < 3) {
+        if (rank == 0) fprintf(stderr, "Uso: %s <arquivo_entrada> <threads> [no]\n", argv[0]);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
-    
-    int imprimir = !(argc > 3 && strcmp(argv[2], "no") == 0);
-    int openmpMaxThreads = atoi(argv[2]);
 
-    if(openmpMaxThreads <= 0) {
-        if(rank == 0) {
-            fprintf(stderr, "Quantidade de threads invalida.\n");
-        }
+    int openmpMaxThreads = atoi(argv[2]);
+    int imprimir = !(argc > 3 && strcmp(argv[3], "no") == 0);
+
+    if (openmpMaxThreads <= 0) {
+        if (rank == 0) fprintf(stderr, "Quantidade de threads invalida.\n");
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
     omp_set_dynamic(0);
     omp_set_num_threads(openmpMaxThreads);
 
-    if(rank == 0) {
-        if(!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)) {
+    int N = 0, N_STEPS = 0;
+    double dt = 0.0;
+    Particula *corpos = NULL;
+
+    if (rank == 0) {
+        if (!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)) {
             free(corpos);
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
     }
 
-
     MPI_Bcast(&N, 1, MPI_INT, 0, MPI_COMM_WORLD);
     MPI_Bcast(&N_STEPS, 1, MPI_INT, 0, MPI_COMM_WORLD);
     MPI_Bcast(&dt, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
 
-    if (rank != 0){
+    if (rank != 0) {
         corpos = (Particula *)malloc((size_t)N * sizeof(Particula));
-        if (!corpos){
+        if (!corpos) {
             perror("Erro ao alocar vetores de corpos nos ranks secundarios");
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
     }
-
 
     MPI_Datatype tp;
     MPI_Type_contiguous((int)sizeof(Particula), MPI_BYTE, &tp);
@@ -199,13 +193,12 @@ int main(int argc, char *argv[]){
 
     MPI_Bcast(corpos, N, tp, 0, MPI_COMM_WORLD);
 
-
     int base = N / size;
     int resto = N % size;
 
     int *counts = (int *)malloc(size * sizeof(int));
     int *displs = (int *)malloc(size * sizeof(int));
-    for (int r = 0; r < size; ++r){
+    for (int r = 0; r < size; ++r) {
         counts[r] = base + (r < resto ? 1 : 0);
         displs[r] = r * base + (r < resto ? r : resto);
     }
@@ -215,9 +208,15 @@ int main(int argc, char *argv[]){
     trecho.segmento = counts[rank];
     trecho.fim      = trecho.inicio + trecho.segmento;
 
-    simula(N, N_STEPS, dt, corpos, &trecho, counts, displs, tp);
+    MPI_Barrier(MPI_COMM_WORLD);
+    double t0_sim = MPI_Wtime();
+    double local_comm = 0.0;
 
-    if (rank == 0 && imprimir){
+    simula(N, N_STEPS, dt, corpos, &trecho, counts, displs, tp, &local_comm);
+
+    double local_sim = MPI_Wtime() - t0_sim;
+
+    if (rank == 0 && imprimir) {
         imprimeResultado(N, N_STEPS, dt, corpos);
     }
 
@@ -226,11 +225,17 @@ int main(int argc, char *argv[]){
     free(displs);
     free(corpos);
 
-    double local = MPI_Wtime() - t0, total;
-    MPI_Reduce(&local, &total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    double local_total = MPI_Wtime() - t0_total;
+    double max_total, max_sim, max_comm;
 
-    if (rank == 0)
-        fprintf(stderr, "N = %d, ranks = %d, threads = %d, tempo = %.6f\n", N, size, omp_get_max_threads(), total);
+    MPI_Reduce(&local_total, &max_total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&local_sim,   &max_sim,   1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&local_comm,  &max_comm,  1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+
+    if (rank == 0) {
+        fprintf(stderr, "N=%d ranks=%d threads=%d total=%.6f sim=%.6f comm=%.6f\n",
+                N, size, openmpMaxThreads, max_total, max_sim, max_comm);
+    }
 
     MPI_Finalize();
     return EXIT_SUCCESS;
