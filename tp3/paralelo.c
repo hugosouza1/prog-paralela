@@ -79,12 +79,11 @@ void calculaAceleracoes(int N, Particula *corpos, const Particao *trecho) {
             double dx = corpos[j].posicao_x - xi;
             double dy = corpos[j].posicao_y - yi;
             double D = sqrt(dx * dx + dy * dy + EPS2);
-            
-            double vetor_unitario[2] = {(dx / D), (dy / D)};
-            double aceleracao = G * corpos[j].massa / (D*D);
 
-            ax_i += aceleracao * vetor_unitario[0];
-            ay_i += aceleracao * vetor_unitario[1];
+            double aceleracao = G * corpos[j].massa / (D * D);
+
+            ax_i += aceleracao * (dx / D);
+            ay_i += aceleracao * (dy / D);
         }
 
         corpos[i].aceleracao_x = ax_i;
@@ -104,7 +103,7 @@ void atualizaCorpos(double dt, Particula *corpos, const Particao *trecho) {
 
 void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *trecho,
             int *counts, int *displs, MPI_Datatype tp, double *tempo_comm) {
-    double comm_acc = 0.0;
+    double comm_acc = *tempo_comm;
 
     #pragma omp parallel
     {
@@ -176,9 +175,12 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    double local_comm = 0.0;
+    double tb0 = MPI_Wtime();
     MPI_Bcast(&N, 1, MPI_INT, 0, MPI_COMM_WORLD);
     MPI_Bcast(&N_STEPS, 1, MPI_INT, 0, MPI_COMM_WORLD);
     MPI_Bcast(&dt, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+    local_comm += MPI_Wtime() - tb0;
 
     if (rank != 0) {
         corpos = (Particula *)malloc((size_t)N * sizeof(Particula));
@@ -192,13 +194,15 @@ int main(int argc, char *argv[]) {
     MPI_Type_contiguous((int)sizeof(Particula), MPI_BYTE, &tp);
     MPI_Type_commit(&tp);
 
+    double tb_corpos0 = MPI_Wtime();
     MPI_Bcast(corpos, N, tp, 0, MPI_COMM_WORLD);
+    local_comm += MPI_Wtime() - tb_corpos0;
 
     int base = N / size;
     int resto = N % size;
 
-    int *counts = (int *)malloc(size * sizeof(int));
-    int *displs = (int *)malloc(size * sizeof(int));
+    int *counts = (int *)malloc((size_t)size * sizeof(int));
+    int *displs = (int *)malloc((size_t)size * sizeof(int));
     for (int r = 0; r < size; ++r) {
         counts[r] = base + (r < resto ? 1 : 0);
         displs[r] = r * base + (r < resto ? r : resto);
@@ -210,7 +214,6 @@ int main(int argc, char *argv[]) {
     trecho.fim      = trecho.inicio + trecho.segmento;
 
     MPI_Barrier(MPI_COMM_WORLD);
-    double local_comm = 0.0;
 
     simula(N, N_STEPS, dt, corpos, &trecho, counts, displs, tp, &local_comm);
 
@@ -224,10 +227,13 @@ int main(int argc, char *argv[]) {
     free(corpos);
 
     double local_total = MPI_Wtime() - t0_total;
-    double max_total, max_comm;
+    double max_total = 0.0;
+    double max_comm = 0.0;
 
+    double tr0 = MPI_Wtime();
     MPI_Reduce(&local_total, &max_total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
     MPI_Reduce(&local_comm,  &max_comm,  1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    local_comm += MPI_Wtime() - tr0;
 
     if (rank == 0) {
         fprintf(stderr, "N=%d ranks=%d threads=%d total=%.6f comm=%.6f\n", N, size, openmpMaxThreads, max_total, max_comm);
