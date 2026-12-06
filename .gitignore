@@ -13,3 +13,7 @@ seq_prof
 instancias/
 graficos/
 .vscode/
+.venv/
+tp3/gerador
+tp3/sequencial
+tp3/paralelo
