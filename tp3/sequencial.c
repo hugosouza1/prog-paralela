@@ -109,7 +109,6 @@ void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos) {
 
 int main(int argc, char *argv[]) {
     struct timespec inicio_total, fim_total;
-    struct timespec inicio_simulacao, fim_simulacao;
 
     clock_gettime(CLOCK_MONOTONIC, &inicio_total);
 
@@ -129,9 +128,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    clock_gettime(CLOCK_MONOTONIC, &inicio_simulacao);
     simula(N, N_STEPS, dt, corpos);
-    clock_gettime(CLOCK_MONOTONIC, &fim_simulacao);
 
     if (imprimir) {
         imprimeResultado(N, N_STEPS, dt, corpos);
@@ -141,12 +138,9 @@ int main(int argc, char *argv[]) {
 
     clock_gettime(CLOCK_MONOTONIC, &fim_total);
 
-    double tempo_simulacao = (fim_simulacao.tv_sec - inicio_simulacao.tv_sec) +
-                             (fim_simulacao.tv_nsec - inicio_simulacao.tv_nsec) / 1e9;
-    double tempo_total = (fim_total.tv_sec - inicio_total.tv_sec) +
-                         (fim_total.tv_nsec - inicio_total.tv_nsec) / 1e9;
+    double tempo_total = (fim_total.tv_sec - inicio_total.tv_sec) + (fim_total.tv_nsec - inicio_total.tv_nsec) / 1e9;
 
-    fprintf(stderr, "Tempo total: %.6f s | Tempo simulacao: %.6f s\n", tempo_total, tempo_simulacao);
+    fprintf(stderr, "Tempo total: %.6f s\n", tempo_total);
 
     return EXIT_SUCCESS;
 }

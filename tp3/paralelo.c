@@ -209,12 +209,9 @@ int main(int argc, char *argv[]) {
     trecho.fim      = trecho.inicio + trecho.segmento;
 
     MPI_Barrier(MPI_COMM_WORLD);
-    double t0_sim = MPI_Wtime();
     double local_comm = 0.0;
 
     simula(N, N_STEPS, dt, corpos, &trecho, counts, displs, tp, &local_comm);
-
-    double local_sim = MPI_Wtime() - t0_sim;
 
     if (rank == 0 && imprimir) {
         imprimeResultado(N, N_STEPS, dt, corpos);
@@ -226,15 +223,13 @@ int main(int argc, char *argv[]) {
     free(corpos);
 
     double local_total = MPI_Wtime() - t0_total;
-    double max_total, max_sim, max_comm;
+    double max_total, max_comm;
 
     MPI_Reduce(&local_total, &max_total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&local_sim,   &max_sim,   1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
     MPI_Reduce(&local_comm,  &max_comm,  1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 
     if (rank == 0) {
-        fprintf(stderr, "N=%d ranks=%d threads=%d total=%.6f sim=%.6f comm=%.6f\n",
-                N, size, openmpMaxThreads, max_total, max_sim, max_comm);
+        fprintf(stderr, "N=%d ranks=%d threads=%d total=%.6f comm=%.6f\n", N, size, openmpMaxThreads, max_total, max_comm);
     }
 
     MPI_Finalize();
