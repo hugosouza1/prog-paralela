@@ -35,7 +35,7 @@ OVERSUB="${OVERSUB:-1}"
 COMPILAR="${COMPILAR:-1}"
 PAR_SRC="${PAR_SRC:-paralelo.c}"
 SEQ_SRC="${SEQ_SRC:-sequencial.c}"
-SAIDA="${SAIDA:-resultados_final}"
+SAIDA="${SAIDA:-resultados_glorioso}"
 NUCLEOS="$(nproc)"
 
 mkdir -p "$SAIDA/bin"
