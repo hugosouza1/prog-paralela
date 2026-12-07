@@ -126,11 +126,17 @@ void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *tr
 }
 
 void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos) {
-    printf("%d\n%d\n%.10e\n", N, N_STEPS, dt);
+    printf("ENTREI\n");
+    FILE *arquivo = fopen("corpos.txt", "w");
+    if(arquivo == NULL) {
+        return;
+    }
+
+    fprintf(arquivo, "%d\n%d\n%.10e\n", N, N_STEPS, dt);
     for (int i = 0; i < N; ++i) {
-        printf("%.10e %.10e %.10e %.10e %.10e\n",
-               corpos[i].massa, corpos[i].posicao_x, corpos[i].posicao_y,
-               corpos[i].velocidade_x, corpos[i].velocidade_y);
+        fprintf(arquivo, "%.10e %.10e %.10e %.10e %.10e\n",
+                corpos[i].massa, corpos[i].posicao_x, corpos[i].posicao_y,
+                corpos[i].velocidade_x, corpos[i].velocidade_y);
     }
 }
 
