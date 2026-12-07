@@ -71,11 +71,13 @@ void calculaAceleracoes(int N, Particula *corpos) {
             double dy = corpos[j].posicao_y - yi;
             double D = sqrt(dx * dx + dy * dy + EPS2);
             
-            double vetor_unitario[2] = {(dx / D), (dy / D)};
+            // double vetor_unitario[2] = {(dx / D), (dy / D)};
             double aceleracao = G * corpos[j].massa / (D*D);
 
-            ax_i += aceleracao * vetor_unitario[0];
-            ay_i += aceleracao * vetor_unitario[1];
+            // ax_i += aceleracao * vetor_unitario[0];
+            ax_i += aceleracao * (dx / D);
+            // ay_i += aceleracao * vetor_unitario[1];
+            ay_i += aceleracao * (dy / D);
         }
 
         corpos[i].aceleracao_x = ax_i;

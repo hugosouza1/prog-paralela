@@ -144,22 +144,31 @@ fig.tight_layout()
 fig.savefig(os.path.join(saida, "speedup_vs_N.png"), dpi=150)
 plt.close(fig)
 
-# speedup vs P*T, um painel por N, uma linha por número de processos MPI
+# speedup vs threads, um painel por N
 fig, axs = grade(len(Ns))
+
 for ax, n in zip(axs, Ns):
     d = r[r["N"] == n]
-    mx = (d["P"] * d["T"]).max()
-    ax.plot([1, mx], [1, mx], "k--", lw=1, label="ideal")
+
     for p, dp in d.groupby("P"):
         dp = dp.sort_values("T")
-        ax.plot(dp["P"] * dp["T"], dp["speedup"], marker="o", color=cores_p[p], label=f"P={p}")
+        ax.plot(
+            dp["T"],
+            dp["speedup"],
+            marker="o",
+            color=cores_p[p],
+            label=f"P={p}"
+        )
+
     ax.set_title(f"N={n}")
-    ax.set_xlabel("P × T")
+    ax.set_xlabel("Threads OpenMP")
     ax.set_ylabel("Speedup")
+    ax.set_xticks(sorted(d["T"].unique()))
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8)
+
 fig.tight_layout()
-fig.savefig(os.path.join(saida, "speedup_vs_cores.png"), dpi=150)
+fig.savefig(os.path.join(saida, "speedup_vs_threads.png"), dpi=150)
 plt.close(fig)
 
 # computação x comunicação por configuração, um painel por N
@@ -168,8 +177,8 @@ for ax, n in zip(axs, Ns):
     d = r[r["N"] == n].sort_values(["P", "T"])
     rot = [f"{p}x{t}" for p, t in zip(d["P"], d["T"])]
     comp = d["tempo_media"] - d["comm_media"]
-    ax.bar(rot, comp, label="computação + leitura")
-    ax.bar(rot, d["comm_media"], bottom=comp, label="comunicação (Allgatherv)", color="tab:red")
+    ax.bar(rot, comp, label="demais etapas")
+    ax.bar(rot, d["comm_media"], bottom=comp, label="comunicação (Bcast + Allgatherv)", color="tab:red")
     ax.set_title(f"N={n}")
     ax.set_xlabel("P x T")
     ax.set_ylabel("Tempo (s)")
@@ -178,5 +187,51 @@ for ax, n in zip(axs, Ns):
 fig.tight_layout()
 fig.savefig(os.path.join(saida, "comp_vs_comm.png"), dpi=150)
 plt.close(fig)
+
+# eficiência vs N
+fig, ax = plt.subplots(figsize=(9, 6))
+
+for (p, t), d in r.groupby(["P", "T"]):
+    d = d.sort_values("N")
+    ax.plot(d["N"], 100 * d["eficiencia"],
+            lw=1.2, ms=5, **estilo(p, t))
+
+ax.axhline(100, color="k", lw=1, ls=":", label="eficiência ideal")
+ax.set_ylabel("Eficiência (%)")
+eixo_n(ax)
+ax.legend(fontsize=8, ncol=2)
+fig.tight_layout()
+fig.savefig(os.path.join(saida, "eficiencia_vs_N.png"), dpi=150)
+plt.close(fig)
+
+
+# eficiência vs threads, um painel por N
+fig, axs = grade(len(Ns))
+
+for ax, n in zip(axs, Ns):
+    d = r[r["N"] == n]
+
+    for p, dp in d.groupby("P"):
+        dp = dp.sort_values("T")
+        ax.plot(
+            dp["T"],
+            100 * dp["eficiencia"],
+            marker="o",
+            color=cores_p[p],
+            label=f"P={p}"
+        )
+
+    ax.axhline(100, color="k", ls="--", lw=1, label="ideal")
+    ax.set_title(f"N={n}")
+    ax.set_xlabel("Threads OpenMP")
+    ax.set_ylabel("Eficiência (%)")
+    ax.set_xticks(sorted(d["T"].unique()))
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8)
+
+fig.tight_layout()
+fig.savefig(os.path.join(saida, "eficiencia_vs_threads.png"), dpi=150)
+plt.close(fig)
+
 
 print(f"Gráficos salvos em {saida}/")

@@ -9,7 +9,7 @@ sequencial
 paralelogerador
 hibrido
 seq_prof
-*.csv
+
 instancias/
 graficos/
 .vscode/

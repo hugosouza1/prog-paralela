@@ -20,14 +20,14 @@
 
 set -euo pipefail
 
-NS="${NS:-1000 2000 5000 10000 20000 25000}"
+NS="${NS:-1000 2000 5000 10000 15000 20000}"
 PROCS="${PROCS:-1 2 4}"
 THREADS="${THREADS:-1 2 4 8}"
 STEPS="${STEPS:-20}"
 DT="${DT:-0.01}"
-REPS="${REPS:-5}"
+REPS="${REPS:-10}"
 REPS_SEQ="${REPS_SEQ:-$REPS}"
-WARMUP="${WARMUP:-0}"
+WARMUP="${WARMUP:-1}"
 OVERSUB="${OVERSUB:-1}"
 COMPILAR="${COMPILAR:-1}"
 PAR_SRC="${PAR_SRC:-paralelo.c}"
@@ -41,8 +41,8 @@ BIN_SEQ="$SAIDA/bin/sequencial"
 
 if [ "$COMPILAR" = "1" ]; then
     echo "Compilando..."
-    mpicc -O3 -fopenmp -o "$BIN_PAR" "$PAR_SRC" -lm
-    gcc   -O3          -o "$BIN_SEQ" "$SEQ_SRC" -lm
+    mpicc -O2 -fopenmp -o "$BIN_PAR" "$PAR_SRC" -lm
+    gcc   -O2          -o "$BIN_SEQ" "$SEQ_SRC" -lm
 fi
 
 CSV="$SAIDA/brutos.csv"
