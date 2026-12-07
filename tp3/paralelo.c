@@ -101,9 +101,13 @@ void atualizaCorpos(double dt, Particula *corpos, const Particao *trecho) {
     }
 }
 
+/* tempo_comm   : tempo dentro do MPI_Allgatherv (transferencia real)
+ * tempo_espera : tempo no MPI_Barrier antes do Allgatherv (desbalanceamento) */
 void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *trecho,
-            int *counts, int *displs, MPI_Datatype tp, double *tempo_comm) {
+            int *counts, int *displs, MPI_Datatype tp,
+            double *tempo_comm, double *tempo_espera) {
     double comm_acc = *tempo_comm;
+    double espera_acc = *tempo_espera;
 
     #pragma omp parallel
     {
@@ -113,15 +117,20 @@ void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *tr
 
             #pragma omp master
             {
+                double tb = MPI_Wtime();
+                MPI_Barrier(MPI_COMM_WORLD);   /* absorve a espera pelo rank mais lento */
                 double tc0 = MPI_Wtime();
                 MPI_Allgatherv(MPI_IN_PLACE, 0, MPI_DATATYPE_NULL, corpos, counts, displs, tp, MPI_COMM_WORLD);
-                comm_acc += MPI_Wtime() - tc0;
+                double tc1 = MPI_Wtime();
+                espera_acc += tc0 - tb;
+                comm_acc   += tc1 - tc0;
             }
             #pragma omp barrier
         }
     }
 
     *tempo_comm = comm_acc;
+    *tempo_espera = espera_acc;
 }
 
 void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos) {
@@ -176,6 +185,7 @@ int main(int argc, char *argv[]) {
     }
 
     double local_comm = 0.0;
+    double local_espera = 0.0;
     double tb0 = MPI_Wtime();
     MPI_Bcast(&N, 1, MPI_INT, 0, MPI_COMM_WORLD);
     MPI_Bcast(&N_STEPS, 1, MPI_INT, 0, MPI_COMM_WORLD);
@@ -215,7 +225,7 @@ int main(int argc, char *argv[]) {
 
     MPI_Barrier(MPI_COMM_WORLD);
 
-    simula(N, N_STEPS, dt, corpos, &trecho, counts, displs, tp, &local_comm);
+    simula(N, N_STEPS, dt, corpos, &trecho, counts, displs, tp, &local_comm, &local_espera);
 
     if (rank == 0 && imprimir) {
         imprimeResultado(N, N_STEPS, dt, corpos);
@@ -229,14 +239,14 @@ int main(int argc, char *argv[]) {
     double local_total = MPI_Wtime() - t0_total;
     double max_total = 0.0;
     double max_comm = 0.0;
-
-    double tr0 = MPI_Wtime();
-    MPI_Reduce(&local_total, &max_total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&local_comm,  &max_comm,  1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    local_comm += MPI_Wtime() - tr0;
+    double max_espera = 0.0;
+    MPI_Reduce(&local_total,  &max_total,  1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&local_comm,   &max_comm,   1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&local_espera, &max_espera, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 
     if (rank == 0) {
-        fprintf(stderr, "N=%d ranks=%d threads=%d total=%.6f comm=%.6f\n", N, size, openmpMaxThreads, max_total, max_comm);
+        fprintf(stderr, "N=%d ranks=%d threads=%d total=%.6f comm=%.6f espera=%.6f\n",
+                N, size, openmpMaxThreads, max_total, max_comm, max_espera);
     }
 
     MPI_Finalize();

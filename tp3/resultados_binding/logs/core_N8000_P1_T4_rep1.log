@@ -1,0 +1,2 @@
+[HugoSouza:18446] MCW rank 0 is not bound (or bound to all available processors)
+N=8000 ranks=1 threads=4 total=2.133444 comm=0.000031

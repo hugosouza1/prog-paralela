@@ -1,0 +1,3 @@
+[HugoSouza:18828] MCW rank 0 bound to socket 0[core 0[hwt 0-1]]: [BB/../../..]
+[HugoSouza:18829] MCW rank 1 bound to socket 0[core 0[hwt 0-1]]: [BB/../../..]
+N=12000 ranks=2 threads=2 total=4.540494 comm=0.184516

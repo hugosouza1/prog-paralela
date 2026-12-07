@@ -20,19 +20,22 @@
 
 set -euo pipefail
 
-NS="${NS:-1000 2000 5000 10000 15000 20000}"
+# NS="${NS:-1000 2000 5000 10000 15000 20000}"
+# NS="${NS:-4000 8000 12000 16000 20000 24000}"
+# NS="${NS:-2000 5000 8000 12000 16000 20000}"
+NS="${NS:-12000 5000 2000 16000 8000 20000}"
 PROCS="${PROCS:-1 2 4}"
 THREADS="${THREADS:-1 2 4 8}"
 STEPS="${STEPS:-20}"
 DT="${DT:-0.01}"
-REPS="${REPS:-10}"
+REPS="${REPS:-5}"
 REPS_SEQ="${REPS_SEQ:-$REPS}"
-WARMUP="${WARMUP:-1}"
+WARMUP="${WARMUP:-0}"
 OVERSUB="${OVERSUB:-1}"
 COMPILAR="${COMPILAR:-1}"
 PAR_SRC="${PAR_SRC:-paralelo.c}"
 SEQ_SRC="${SEQ_SRC:-sequencial.c}"
-SAIDA="${SAIDA:-resultados}"
+SAIDA="${SAIDA:-resultados_final}"
 NUCLEOS="$(nproc)"
 
 mkdir -p "$SAIDA/bin"
@@ -46,7 +49,8 @@ if [ "$COMPILAR" = "1" ]; then
 fi
 
 CSV="$SAIDA/brutos.csv"
-echo "versao,N,P,T,rep,total,comm" > "$CSV"
+# cabeçalho do CSV
+echo "versao,N,P,T,rep,total,comm,espera" > "$CSV"
 
 gera_entrada() {  # $1=N  $2=arquivo
     awk -v n="$1" -v steps="$STEPS" -v dt="$DT" 'BEGIN {
@@ -60,53 +64,67 @@ gera_entrada() {  # $1=N  $2=arquivo
     }' > "$2"
 }
 
-executa_seq() {  # $1=entrada -> imprime "total,comm"
+executa_seq() {  # $1=entrada -> imprime "total,comm,espera"
     local linha
     linha="$("$BIN_SEQ" "$1" no 2>&1 >/dev/null | grep '^Tempo total')"
-    echo "$(sed -E 's/.*Tempo total: ([0-9.]+).*/\1/' <<< "$linha"),0"
+    echo "$(sed -E 's/.*Tempo total: ([0-9.]+).*/\1/' <<< "$linha"),0,0"
 }
 
-executa_par() {  # $1=entrada $2=P $3=T -> imprime "total,comm"
+
+executa_par() {  # $1=entrada $2=P $3=T -> imprime "total,comm,espera"
     local linha
     linha="$(OMP_NUM_THREADS="$3" OMP_PROC_BIND=close OMP_PLACES=cores \
         mpirun --bind-to none -np "$2" "$BIN_PAR" "$1" "$3" no 2>&1 >/dev/null | grep '^N=')"
-    echo "$(sed -E 's/.*total=([0-9.]+).*/\1/' <<< "$linha"),$(sed -E 's/.*comm=([0-9.]+).*/\1/' <<< "$linha")"
+    echo "$(sed -E 's/.*total=([0-9.]+).*/\1/' <<< "$linha"),$(sed -E 's/.*comm=([0-9.]+).*/\1/' <<< "$linha"),$(sed -E 's/.*espera=([0-9.]+).*/\1/' <<< "$linha")"
 }
 
-roda_seq() {  # $1=N
-    local N="$1" ENTRADA="$SAIDA/entrada_${1}.txt" REP R
-    if [ "$WARMUP" = "1" ]; then
-        executa_seq "$ENTRADA" > /dev/null
-    fi
-    for REP in $(seq 1 "$REPS_SEQ"); do
-        R="$(executa_seq "$ENTRADA")"
-        echo "seq,$N,1,1,$REP,$R" >> "$CSV"
-        echo "seq N=$N rep=$REP -> $R"
+
+config_valida() {  # $1=P $2=T
+    [ $(($1 * $2)) -le "$NUCLEOS" ] || [ "$OVERSUB" = "1" ]
+}
+
+uma_seq() {  # $1=N $2=rep
+    local R
+    R="$(executa_seq "$SAIDA/entrada_${1}.txt")"
+    echo "seq,$1,1,1,$2,$R" >> "$CSV"
+    echo "seq N=$1 rep=$2 -> $R"
+}
+
+uma_par() {  # $1=N $2=P $3=T $4=rep
+    local R
+    R="$(executa_par "$SAIDA/entrada_${1}.txt" "$2" "$3")"
+    echo "par,$1,$2,$3,$4,$R" >> "$CSV"
+    echo "par N=$1 P=$2 T=$3 rep=$4 -> $R"
+}
+
+aquece() {  # $1=N  (uma execução descartada de cada configuração)
+    local ENTRADA="$SAIDA/entrada_${1}.txt" P T
+    executa_seq "$ENTRADA" > /dev/null
+    for P in $PROCS; do
+        for T in $THREADS; do
+            if config_valida "$P" "$T"; then
+                executa_par "$ENTRADA" "$P" "$T" > /dev/null
+            else
+                echo "pulando P=$P T=$T (P*T=$((P * T)) > $NUCLEOS nucleos)"
+            fi
+        done
     done
 }
 
-roda_par() {  # $1=N $2=P $3=T
-    local N="$1" P="$2" T="$3" ENTRADA="$SAIDA/entrada_${1}.txt" REP R
-    if [ $((P * T)) -gt "$NUCLEOS" ] && [ "$OVERSUB" != "1" ]; then
-        echo "pulando P=$P T=$T (P*T=$((P * T)) > $NUCLEOS nucleos)"
-        return 0
-    fi
-    if [ "$WARMUP" = "1" ]; then
-        executa_par "$ENTRADA" "$P" "$T" > /dev/null
-    fi
-    for REP in $(seq 1 "$REPS"); do
-        R="$(executa_par "$ENTRADA" "$P" "$T")"
-        echo "par,$N,$P,$T,$REP,$R" >> "$CSV"
-        echo "par N=$N P=$P T=$T rep=$REP -> $R"
-    done
-}
+MAX_REPS=$(( REPS > REPS_SEQ ? REPS : REPS_SEQ ))
 
 for N in $NS; do
     gera_entrada "$N" "$SAIDA/entrada_${N}.txt"
-    roda_seq "$N"
-    for P in $PROCS; do
-        for T in $THREADS; do
-            roda_par "$N" "$P" "$T"
+    [ "$WARMUP" = "1" ] && aquece "$N"
+
+    for REP in $(seq 1 "$MAX_REPS"); do
+        [ "$REP" -le "$REPS_SEQ" ] && uma_seq "$N" "$REP"
+        for P in $PROCS; do
+            for T in $THREADS; do
+                if [ "$REP" -le "$REPS" ] && config_valida "$P" "$T"; then
+                    uma_par "$N" "$P" "$T" "$REP"
+                fi
+            done
         done
     done
 done
