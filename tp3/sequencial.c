@@ -18,36 +18,36 @@ typedef struct {
     double aceleracao_y;
 } Particula;
 
-int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particula **corpos) {
+int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particula **corpos){
     FILE *arquivo = fopen(nome_arquivo, "r");
-    if (arquivo == NULL) {
+    if (arquivo == NULL){
         fprintf(stderr, "Erro ao abrir o arquivo: %s\n", nome_arquivo);
         return 0;
     }
 
-    if (fscanf(arquivo, "%d %d %lf", N, N_STEPS, dt) != 3) {
+    if (fscanf(arquivo, "%d %d %lf", N, N_STEPS, dt) != 3){
         fprintf(stderr, "Erro na leitura do cabecalho.\n");
         fclose(arquivo);
         return 0;
     }
 
-    if (*N <= 0 || *N_STEPS < 0 || *dt <= 0.0) {
+    if (*N <= 0 || *N_STEPS < 0 || *dt <= 0.0){
         fprintf(stderr, "Parametros invalidos na entrada.\n");
         fclose(arquivo);
         return 0;
     }
 
     *corpos = (Particula *)malloc((size_t)(*N) * sizeof(Particula));
-    if (!*corpos) {
+    if (!*corpos){
         perror("Erro ao alocar vetores de corpos");
         fclose(arquivo);
         return 0;
     }
 
-    for (int i = 0; i < *N; ++i) {
+    for (int i = 0; i < *N; ++i){
         Particula *p = &(*corpos)[i];
         if (fscanf(arquivo, "%lf %lf %lf %lf %lf", &p->massa, &p->posicao_x, &p->posicao_y,
-                   &p->velocidade_x, &p->velocidade_y) != 5) {
+                   &p->velocidade_x, &p->velocidade_y) != 5){
             fprintf(stderr, "Erro ao ler dados do corpo %d.\n", i + 1);
             fclose(arquivo);
             return 0;
@@ -58,7 +58,7 @@ int leitura(const char *nome_arquivo, int *N, int *N_STEPS, double *dt, Particul
     return 1;
 }
 
-void calculaAceleracoes(int N, Particula *corpos) {
+void calculaAceleracoes(int N, Particula *corpos){
     for (int i = 0; i < N; ++i){
         double ax_i = 0.0;
         double ay_i = 0.0;
@@ -85,8 +85,8 @@ void calculaAceleracoes(int N, Particula *corpos) {
     }
 }
 
-void atualizaCorpos(int N, double dt, Particula *corpos) {
-    for (int i = 0; i < N; ++i) {
+void atualizaCorpos(int N, double dt, Particula *corpos){
+    for (int i = 0; i < N; ++i){
         corpos[i].velocidade_x += corpos[i].aceleracao_x * dt;
         corpos[i].velocidade_y += corpos[i].aceleracao_y * dt;
         corpos[i].posicao_x    += corpos[i].velocidade_x * dt;
@@ -94,33 +94,33 @@ void atualizaCorpos(int N, double dt, Particula *corpos) {
     }
 }
 
-void simula(int N, int N_STEPS, double dt, Particula *corpos) {
-    for (int step = 0; step < N_STEPS; ++step) {
+void simula(int N, int N_STEPS, double dt, Particula *corpos){
+    for (int step = 0; step < N_STEPS; ++step){
         calculaAceleracoes(N, corpos);
         atualizaCorpos(N, dt, corpos);
     }
 }
 
-void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos) {
+void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos){
     FILE *arquivo = fopen("corpos.txt", "w");
-    if(arquivo == NULL) {
+    if(arquivo == NULL){
         return;
     }
     
     fprintf(arquivo, "%d\n%d\n%.10e\n", N, N_STEPS, dt);
-    for (int i = 0; i < N; ++i) {
+    for (int i = 0; i < N; ++i){
         fprintf(arquivo, "%.10e %.10e %.10e %.10e %.10e\n",
                 corpos[i].massa, corpos[i].posicao_x, corpos[i].posicao_y,
                 corpos[i].velocidade_x, corpos[i].velocidade_y);
     }
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[]){
     struct timespec inicio_total, fim_total;
 
     clock_gettime(CLOCK_MONOTONIC, &inicio_total);
 
-    if (argc < 2) {
+    if (argc < 2){
         fprintf(stderr, "Uso: %s <arquivo_entrada> [no]\n", argv[0]);
         return EXIT_FAILURE;
     }
@@ -131,14 +131,14 @@ int main(int argc, char *argv[]) {
     double dt;
     Particula *corpos = NULL;
 
-    if (!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)) {
+    if (!leitura(argv[1], &N, &N_STEPS, &dt, &corpos)){
         free(corpos);
         return EXIT_FAILURE;
     }
 
     simula(N, N_STEPS, dt, corpos);
 
-    if (imprimir) {
+    if (imprimir){
         imprimeResultado(N, N_STEPS, dt, corpos);
     }
 
