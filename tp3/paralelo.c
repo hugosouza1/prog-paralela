@@ -131,7 +131,6 @@ void simula(int N, int N_STEPS, double dt, Particula *corpos, const Particao *tr
 }
 
 void imprimeResultado(int N, int N_STEPS, double dt, const Particula *corpos){
-    printf("ENTREI\n");
     FILE *arquivo = fopen("corpos.txt", "w");
     if(arquivo == NULL){
         return;
